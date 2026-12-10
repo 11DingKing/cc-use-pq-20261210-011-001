@@ -1,12 +1,14 @@
 import { plots, station } from '../watershed/terrain.js';
 import { ensure } from './input.js';
 
-export const continuing = new Set(['reserved', 'loaded', 'delivered']);
+export const continuing = new Set(['reserved', 'loaded', 'diverted', 'delivered']);
 export const phaseNames = {
-  reserved: '已预约', loaded: '已取水', delivered: '已送达', closed: '已回井', cancelled: '已撤回',
+  reserved: '已预约', loaded: '已取水', diverted: '改投待送', delivered: '已送达',
+  closed: '已回井', cancelled: '已撤回',
 };
 export const actionNames = {
-  reserve: '预约补水', cancel: '撤回预约', draw: '井口取水', deliver: '地块实送', settle: '车辆回井',
+  reserve: '预约补水', cancel: '撤回预约', draw: '井口取水', divert: '受阻改投',
+  deliver: '地块实送', settle: '车辆回井',
 };
 
 export function totals(day) {
@@ -16,13 +18,17 @@ export function totals(day) {
   let lost = 0;
   const area = Object.fromEntries(plots.map(row => [row.id, { promised: 0, delivered: 0 }]));
   for (const trip of Object.values(day.trips)) {
-    const row = area[trip.plot];
+    const dest = trip.dest ?? trip.plot;
+    const row = area[dest];
     if (trip.status === 'reserved') {
       reserved += trip.liters;
       row.promised += trip.liters;
     }
     if (trip.status === 'loaded') row.promised += trip.liters;
-    if (trip.status === 'loaded' || trip.status === 'delivered') onTruck += trip.cargo;
+    if (trip.status === 'diverted') row.promised += trip.destLiters;
+    if (trip.status === 'loaded' || trip.status === 'diverted' || trip.status === 'delivered') {
+      onTruck += trip.cargo;
+    }
     row.delivered += trip.actual;
     delivered += trip.actual;
     lost += trip.loss;

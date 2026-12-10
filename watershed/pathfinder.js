@@ -35,6 +35,13 @@ export function pathBetween(from, to, vehicle, graph = roads) {
   return null;
 }
 
+export function progress(route, node, graph = roads) {
+  const index = route.nodes.indexOf(node);
+  if (index < 0) return null;
+  const minutes = new Map(graph.map(road => [road.id, road.minutes]));
+  return route.roads.slice(0, index).reduce((sum, id) => sum + minutes.get(id), 0);
+}
+
 export function itinerary(area, vehicle, graph = roads) {
   const out = pathBetween(station.well, area.id, vehicle, graph);
   const back = pathBetween(area.id, station.well, vehicle, graph);

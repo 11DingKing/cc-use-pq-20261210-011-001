@@ -14,13 +14,30 @@ function actionForm(snapshot, step, submitAction) {
     action: step.id, revision: snapshot.revision, id: snapshot.trip.id,
     at: Number(data.get('at')), note: data.get('note'),
     ...(step.key ? { [step.key]: Number(data.get('liters')) } : {}),
+    ...(step.dest ? { dest: step.dest } : {}),
   }));
   return form;
+}
+
+function diversionCard(snapshot, submitAction) {
+  const trip = snapshot.trip;
+  const approved = trip.approved;
+  return box(h('h2', {}, '改投至 ' + approved.destName), h('p', { class: 'phase' }, trip.phase + ' · ' + trip.id),
+    h('dl', { class: 'inline' }, [
+      ['原承诺', approved.plotName], ['改投承诺', trip.destLiters + ' 升'],
+      ['车上待送', trip.cargo + ' 升'], ['原承诺落空', approved.unmet + ' 升'],
+    ].map(([name, value]) => h('div', {}, h('dt', {}, name), h('dd', {}, value)))),
+    h('p', { class: 'minor' }, '受阻于 ' + approved.blockedName + '，井边已批准 ' + time(approved.at)
+      + ' 改投；另有 ' + approved.kept + ' 升未改投承诺，回井清点后入账。'),
+    h('p', { class: 'minor' }, trip.destRoute.join(' → ')),
+    trip.actions.length ? actionForm(snapshot, trip.actions[0], submitAction)
+      : status('改投尚未到可实送时间，请稍后再试。', true));
 }
 
 function tripCard(snapshot, submitAction) {
   const trip = snapshot.trip;
   if (!trip) return box(h('h2', {}, '暂无待办'), h('p', {}, '井边完成预约后会在此显示。'));
+  if (trip.diverted) return diversionCard(snapshot, submitAction);
   return box(h('h2', {}, trip.plotName), h('p', { class: 'phase' }, trip.phase + ' · ' + trip.id),
     h('dl', { class: 'inline' }, [
       ['预约', trip.liters + ' 升'], ['车载', trip.cargo + ' 升'], ['实送', trip.actual + ' 升'], ['取水窗口', time(trip.slot)],

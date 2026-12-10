@@ -2,9 +2,9 @@ import { anchor, box, button, field, h, status, table, text, time } from './dom.
 import { load } from './transport.js';
 
 function rows(list) {
-  return table('现场水量原据', ['版次', '任务', '发生时间', '地块', '动作', '水量', '说明'], list.map(row => [
-    row.seq, row.trip, time(row.at), row.plot, row.label, row.amount + ' 升', row.note,
-  ]));
+  return table('现场水量原据', ['版次', '任务', '发生时间', '地块', '改投去处', '动作', '水量', '说明'],
+    list.map(row => [row.seq, row.trip, time(row.at), row.plot, row.dest ?? '—', row.label,
+      row.amount + ' 升', row.note]));
 }
 export async function show(main, signal) {
   const query = new URLSearchParams(location.search);

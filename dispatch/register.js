@@ -3,7 +3,7 @@ import { allocation } from './candidates.js';
 import { settlement } from './settlement.js';
 import { freshDay, record } from './shift.js';
 import { key, ensure } from './input.js';
-import { deskSnapshot, evidenceCsv, historyPage, mapSnapshot, vehicleSnapshot } from './readout.js';
+import { deskSnapshot, diversionView, evidenceCsv, historyPage, mapSnapshot, vehicleSnapshot } from './readout.js';
 
 function canonical(value) {
   if (Array.isArray(value)) return value.map(canonical);
@@ -53,6 +53,7 @@ export function register(filename) {
     round: (id) => vehicleSnapshot(current(), id),
     settlement: (id) => settlement(current(), id),
     routes: (id) => mapSnapshot(current(), id),
+    diversion: (id, place, at) => diversionView(current(), id, place, at),
     allocation: (from) => allocation(current(), from),
     history(params) {
       const day = current();

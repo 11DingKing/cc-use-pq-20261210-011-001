@@ -1,12 +1,24 @@
 import { fleet, locations, plots, points, roads, station, vehicles } from '../watershed/terrain.js';
 import { integer, selected } from './input.js';
+import { diversionPlan } from './diversion.js';
 import { continuing, phaseNames, shortfall, totals } from './quantities.js';
+
+function safeHop(trip, index) {
+  return index > 0 ? trip.route.out.nodes[index - 1] : trip.route.out.nodes[0];
+}
 
 function dispatchView(trip) {
   return {
     id: trip.id, plot: trip.plot, plotName: points[trip.plot].name,
+    dest: trip.dest ?? trip.plot, destName: points[trip.dest ?? trip.plot].name,
+    diverted: Boolean(trip.dest), destLiters: trip.destLiters ?? 0,
+    unmet: trip.unmet ?? 0, kept: trip.kept ?? 0,
     vehicle: trip.vehicle, display: fleet[trip.vehicle].name, phase: phaseNames[trip.status],
     liters: trip.liters, status: trip.status, slot: trip.slot, until: trip.until,
+    stops: trip.status === 'loaded'
+      ? trip.route.out.nodes.slice(2, -1).map((id, index) =>
+        [id, points[safeHop(trip, index + 2)].name + ' → ' + points[id].name])
+      : [],
     actual: trip.actual, returned: trip.returned, loss: trip.loss, cargo: trip.cargo,
   };
 }
@@ -21,7 +33,12 @@ function actions(trip, minute) {
     return [{ id: 'deliver', from: Math.max(minute, trip.drawnAt + trip.route.out.minutes),
       key: 'actual', max: trip.cargo, name: '确认实送' }];
   }
-  return [{ id: 'settle', from: Math.max(minute, trip.deliveredAt + trip.route.back.minutes),
+  if (trip.status === 'diverted') {
+    return [{ id: 'deliver', from: Math.max(minute, trip.divertedAt + trip.divertedRoute.out.minutes),
+      key: 'actual', max: trip.destLiters, name: '确认实送', dest: trip.dest }];
+  }
+  const back = trip.divertedRoute?.back ?? trip.route.back;
+  return [{ id: 'settle', from: Math.max(minute, trip.deliveredAt + back.minutes),
     key: 'back', max: trip.cargo, name: '结清回井' }];
 }
 
@@ -36,7 +53,13 @@ export function vehicleSnapshot(day, id) {
   return {
     revision: day.revision, minute: day.now, id, vehicle: vehicle.name,
     pending: queue.length, expired: expired.length, title: station.title,
-    trip: trip ? { ...dispatchView(trip), route: trip.route.names, actions: actions(trip, day.now) } : null,
+    trip: trip ? { ...dispatchView(trip), route: trip.route.names,
+      destRoute: trip.divertedRoute ? [trip.blockedAt.name, ...trip.divertedRoute.out.nodes.map(id => points[id].name)] : null,
+      approved: trip.dest ? { dest: trip.dest, destName: points[trip.dest].name,
+        plot: trip.plot, plotName: points[trip.plot].name, at: trip.divertedAt,
+        blocked: trip.blockedAt.place, blockedName: trip.blockedAt.name,
+        unmet: trip.unmet, kept: trip.kept } : null,
+      actions: actions(trip, day.now) } : null,
   };
 }
 
@@ -58,7 +81,11 @@ export function mapSnapshot(day, id) {
   const trip = id ? selected(day.trips, id, '任务') : null;
   return {
     revision: day.revision, locations, roads,
-    trip: trip && { ...dispatchView(trip), out: trip.route.out, back: trip.route.back },
+    trip: trip && { ...dispatchView(trip),
+      out: trip.divertedRoute?.out ?? trip.route.out,
+      back: trip.divertedRoute?.back ?? trip.route.back,
+      originalOut: trip.route.out,
+      blocked: trip.blockedAt ? { place: trip.blockedAt.place, name: trip.blockedAt.name } : null },
     plotWater: totals(day).byPlot,
   };
 }
@@ -92,12 +119,16 @@ function cell(value) {
 export function evidenceCsv(day, options) {
   const version = integer(options.version, '证据版本', 0, day.revision);
   if (options.trip) selected(day.trips, options.trip, '任务');
-  const fields = ['seq','trip','plot','vehicle','label','at','amount','available','inTransit','accounted','note'];
+  const fields = ['seq','trip','plot','dest','vehicle','label','at','amount','available','inTransit','accounted','note'];
   const rows = [
     ['证据版本', version, '办理范围', options.trip || '全班'],
-    ['版本','任务','地块','车辆','动作','现场分钟','水量（升）','可预约（升）','车载（升）','总量（升）','说明'],
+    ['版本','任务','地块','改投去处','车辆','动作','现场分钟','水量（升）','可预约（升）','车载（升）','总量（升）','说明'],
     ...day.events.filter(row => row.seq <= version && (!options.trip || row.trip === options.trip))
       .map(row => fields.map(field => row[field])),
   ];
   return '\ufeff' + rows.map(row => row.map(cell).join(',')).join('\r\n') + '\r\n';
+}
+
+export function diversionView(day, id, place, at) {
+  return diversionPlan(day, id, place, at);
 }

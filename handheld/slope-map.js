@@ -4,9 +4,11 @@ import { load } from './transport.js';
 function routeDetails(data) {
   if (!data.trip) return text('可从井边任务中选择一趟查看推荐去回路线。');
   const names = new Map(data.locations.map(entry => [entry.id, entry.name]));
+  const out = data.trip.out;
+  const back = data.trip.back;
   return table('推荐路线', ['方向', '节点', '行车时间'], [
-    ['上山', data.trip.out.nodes.map(id => names.get(id)).join(' → '), data.trip.out.minutes + ' 分钟'],
-    ['回井', data.trip.back.nodes.map(id => names.get(id)).join(' → '), data.trip.back.minutes + ' 分钟'],
+    [data.trip.diverted ? '改投' : '上山', out.nodes.map(id => names.get(id)).join(' → '), out.minutes + ' 分钟'],
+    ['回井', back.nodes.map(id => names.get(id)).join(' → '), back.minutes + ' 分钟'],
   ]);
 }
 export async function show(main, signal) {

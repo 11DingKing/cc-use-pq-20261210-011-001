@@ -1,5 +1,6 @@
 import { anchor, box, button, field, h, number, select, status, submit, table, text, time } from './dom.js';
 import { alternativesBox } from './alternatives-view.js';
+import { diversionBox } from './diversion-view.js';
 import { load, send } from './transport.js';
 
 const reasons = {
@@ -25,10 +26,14 @@ function need(info) {
       liters(plot.delivered), liters(plot.open)]));
 }
 
+function place(trip) {
+  return trip.diverted ? trip.plotName + ' → ' + trip.destName : trip.plotName;
+}
+
 function trips(info) {
   if (!info.trips.length) return text('本班还没有已登记任务。');
   return table('本班任务', ['任务', '车辆', '地块', '状态', '计划', '约定', '实送', '回井', '损耗', '路线'],
-    info.trips.map(trip => [rowLink(trip.id), trip.display, trip.plotName, trip.phase,
+    info.trips.map(trip => [rowLink(trip.id), trip.display, place(trip), trip.phase,
       time(trip.slot) + '—' + time(trip.until), liters(trip.liters), liters(trip.actual),
       liters(trip.returned), liters(trip.loss), anchor('/map?trip=' + trip.id, '查看')]));
 }
@@ -57,12 +62,12 @@ function editor(info, first, reload, signal) {
     amount.max = live ? choice.capacity : 0;
     amount.value = live ? choice.capacity : 0;
     confirm.disabled = !live || current.from !== Number(from.value) || current.revision !== info.revision;
-    explanation.replaceChildren(choice?.reason
+    explanation.replaceChildren(...[choice?.reason
       ? status(reasons[choice.reason], true)
       : h('p', {}, '取水 ' + time(choice.at) + ' · 预计回井 ' + time(choice.end)
         + ' · 可约 ' + liters(choice.minimum) + ' 至 ' + liters(choice.capacity)),
     choice?.conflict && text('与 ' + choice.conflict + ' 让开车辆占用后，建议取水时间已顺延。'),
-    choice?.route && text('推荐路线：' + choice.route.names.join(' → ')));
+    choice?.route && text('推荐路线：' + choice.route.names.join(' → '))].filter(Boolean));
   }
   render();
 
@@ -127,6 +132,7 @@ export async function show(main, signal) {
     manual.addEventListener('click', () => refresh().catch(error => station.append(status(error.message, true))));
     station.append(...[h('h1', {}, info.title), text('班次至第 ' + info.minute + ' 分钟 · 原有 ' + liters(info.figures.starting)),
       message ? status(message) : null, figures(info), box(need(info)), alternativesBox(info, choices), editor(info, choices, refresh, signal),
+      ...diversionBox(info, refresh, signal),
       box(h('h2', {}, '值勤入口'),
         h('div', { class: 'actions' }, info.vehicles.map(row => anchor('/mobile/' + row.id, row.name)), manual)),
       box(trips(info)), cancellations(info, refresh, signal)].filter(Boolean));

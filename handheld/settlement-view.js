@@ -18,8 +18,9 @@ function checkpointTable(data) {
 function waterRows(data) {
   const labels = [
     ['requested','预约水量'], ['loaded','实取'], ['received','实送'], ['returned','回井'],
-    ['lost','损耗'], ['onTruck','尚在车载'], ['deficit','未达到预约'],
-  ];
+    ['lost','损耗'], ['onTruck','尚在车载'], ['diverted','改投承诺'], ['unmet','原承诺落空'],
+    ['kept','随车待清'], ['deficit','未达到承诺'],
+  ].filter(([id]) => data.amounts[id] !== null && data.amounts[id] !== undefined);
   return h('dl', { class: 'totals' }, labels.map(([id,name]) =>
     h('div', {}, h('dt', {}, name), h('dd', {}, liters(data.amounts[id])))));
 }
@@ -31,8 +32,11 @@ export async function show(main, signal) {
   const params = new URLSearchParams({ trip: data.id, version: data.revision });
   const findings = data.findings.map(row => status(row.text, row.kind !== 'released'));
   main.replaceChildren(h('h1', {}, '趟次结算 ' + data.id),
-    box(h('p', {}, data.plot + ' · ' + data.vehicle + ' · ' + data.actualPhase),
-      text(data.route.join(' → ')), waterRows(data), findings),
+    box(h('p', {}, (data.diverted ? data.plot + ' → ' + data.dest : data.plot) + ' · ' + data.vehicle
+      + ' · ' + data.actualPhase),
+      text(data.route.join(' → ')),
+      data.diverted ? text('受阻后改投：' + data.destRoute.join(' → '), 'phase') : null,
+      waterRows(data), findings),
     box(checkpointTable(data), data.cancelled ? text('撤回于 ' + time(data.cancelled.at)
       + ' · ' + data.cancelled.note) : null),
     h('div', { class: 'actions' }, anchor('/history?' + params, '查看同版本原据'),

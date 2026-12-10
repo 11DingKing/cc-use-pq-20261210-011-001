@@ -41,6 +41,11 @@ function opt(params, name, dflt) {
   return /^\d+$/.test(params.get(name)) ? Number(params.get(name)) : NaN;
 }
 
+function place(params) {
+  const value = params.get('blocked');
+  return /^[A-Z][0-9]$/.test(value ?? '') ? value : value;
+}
+
 function query(store, req, res, path, params) {
   const truck = /^\/api\/vehicle\/([A-Z][0-9])$/.exec(path);
   if (truck) {
@@ -55,6 +60,9 @@ function query(store, req, res, path, params) {
   }
   if (path === '/api/desk') return reply(res, 200, store.desk());
   if (path === '/api/options') return reply(res, 200, store.allocation(opt(params, 'from')));
+  if (path === '/api/diversion') {
+    return reply(res, 200, store.diversion(params.get('trip'), place(params), opt(params, 'at', undefined)));
+  }
   const trip = params.get('trip');
   if (path === '/api/settlement') return reply(res, 200, store.settlement(trip));
   if (path === '/api/map') return reply(res, 200, store.routes(trip));

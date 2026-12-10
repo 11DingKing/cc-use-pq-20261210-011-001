@@ -83,6 +83,51 @@ test('HTTP 竞争请求只有一个消费资源，幂等重试和过期修订各
   assert.equal(state.figures.reserved,200);
 }));
 
+test('改投接口按受阻位置给出可去地块，办理后台账和车辆入口同步', async () => withApp(async ({ get,post }) => {
+  await post('divert-reserve-1',{ action:'reserve',plot:'N5',vehicle:'V1',slot:0,liters:200,note:'南沟首趟',revision:0 });
+  await post('divert-draw-1',{ action:'draw',revision:1,id:'T0001',at:3,note:'井口装水' });
+  const missing = await get('/api/diversion?trip=T0001&blocked=N5');
+  assert.equal(missing.status,409);
+  assert.equal((await missing.json()).code,'place');
+  const bogus = await get('/api/diversion?trip=T0001');
+  assert.equal(bogus.status,409);
+  const plan = await (await get('/api/diversion?trip=T0001&blocked=G1')).json();
+  assert.equal(plan.revision,2);
+  assert.equal(plan.blockedName,'青石坡');
+  assert.equal(plan.safeName,'井口岔道');
+  assert.deepEqual(plan.original,{ name:'南沟幼苗区',liters:200,unmet:200,reopens:210 });
+  assert.deepEqual(plan.options.map(row => row.plot),['N1','N2','N3','N4']);
+  assert.ok(plan.options.every(row => row.reason === null && row.out.nodes[0] === 'G0'));
+  const moved = await post('divert-apply-1',{ action:'divert',revision:2,id:'T0001',at:plan.at,place:'G1',
+    plan:{ plot:'N3',liters:120,at:plan.at },note:'青石坡塌方改投' });
+  assert.equal(moved.status,201);
+  const receipt = await moved.json();
+  assert.equal(receipt.status,'diverted');
+  assert.equal(receipt.dest,'N3');
+  assert.equal(receipt.event.amount,120);
+  assert.equal(receipt.event.dest,'石湾保苗区');
+  const state = await (await get('/api/desk')).json();
+  assert.equal(state.figures.stock,1120);
+  assert.equal(state.figures.usable,1120);
+  assert.equal(state.figures.cargo,200);
+  assert.deepEqual(state.plots.find(row => row.id === 'N3'), { id:'N3',phase:'保苗期',target:310,
+    minimum:80,dryness:68,before:530,name:'石湾保苗区',promised:120,delivered:0,open:190 });
+  assert.deepEqual(state.plots.find(row => row.id === 'N5').open,210);
+  const phone = await (await get('/api/vehicle/V1')).json();
+  assert.equal(phone.trip.destName,'石湾保苗区');
+  assert.equal(phone.trip.actions[0].dest,'N3');
+  assert.equal(phone.trip.approved.kept,80);
+  const record = await (await get('/api/settlement?trip=T0001')).json();
+  assert.equal(record.diverted,true);
+  assert.equal(record.blocked.name,'青石坡');
+  assert.equal(record.diversion.action,'divert');
+  const evidence = await (await get('/api/history?trip=T0001&version=3')).json();
+  assert.equal(evidence.events.at(-1).dest,'石湾保苗区');
+  const csv = await (await get('/api/water.csv?version=3&trip=T0001')).text();
+  assert.match(csv,/"改投去处"/);
+  assert.match(csv,/"南沟幼苗区","石湾保苗区","窄道轻车","受阻改投","7","120"/);
+}));
+
 test('解析异常不会创建新回执，结算可回读原事实', async () => withApp(async ({ get,post }) => {
   for (const raw of ['[1]', 'null', '{broken']) {
     const bad = await post('correct-key',raw,true);

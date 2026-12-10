@@ -116,5 +116,6 @@ export async function browserWindow(browser, compact) {
       runtime: runtime.metrics.filter(row => /^(ScriptDuration|TaskDuration|LayoutDuration|JSHeapUsedSize)$/.test(row.name)),
     };
   }
-  return { page, phase, report, offline: value => context.setOffline(value), close: () => context.close() };
+  return { page, phase, report, offline: value => context.setOffline(value),
+    clearCache: () => cdp.send('Network.clearBrowserCache'), close: () => context.close() };
 }
